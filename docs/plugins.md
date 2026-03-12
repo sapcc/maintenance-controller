@@ -42,6 +42,47 @@ config:
   <key>: <expected value>
 ```
 
+### checkDynamicResource
+Fetches an arbitrary Kubernetes object identified by group, version, kind and name (or lists objects when `name` is omitted), then evaluates a [CEL](https://github.com/google/cel-go) expression against it.
+The `name` and `namespace` fields can be plain strings or CEL expressions referencing the current node.
+When `name` is omitted, all objects of the given kind are listed (optionally filtered by `groupBy` labels from the current node) and exposed as `items` in the CEL environment.
+CEL expressions must be wrapped in `{{= }}`.
+The CEL environment enables `cel.OptionalTypes()` and provides `node` (the current node), `object` (the fetched resource when `name` is set), and `items` (the listed resources when `name` is omitted) as unstructured maps.
+```yaml
+config:
+  group: the API group of the resource (e.g. "apps"), use empty string for core resources, optional
+  version: the API version of the resource (e.g. "v1"), required
+  kind: the kind of the resource (e.g. "ConfigMap"), required
+  namespace: the namespace of the resource, plain string or CEL expression, optional
+  name: the name of the resource, plain string or CEL expression, optional (mutually exclusive with groupBy)
+  groupBy: label keys whose values must match the current reconciled node when listing resources, optional
+  check: a CEL expression that must evaluate to a boolean, required
+```
+
+```yaml
+# Example (LLM-generated suggestion): allow at most 1 non-ready or
+# in-maintenance Hypervisor per worker group (excluding the current node so an
+# already-unready node can still enter maintenance).
+- type: checkDynamicResource
+  name: group_hypervisors_ready
+  config:
+    group: kvm.cloud.sap
+    version: v1
+    kind: Hypervisor
+    groupBy:
+      - "worker.garden.sapcloud.io/group"
+    check: >-
+      {{=
+        items.filter(h,
+          h.metadata.name != node.metadata.name &&
+          (
+            h.spec.?maintenance.orValue("") != "" ||
+            !h.status.?conditions.orValue([]).exists(c, c.type == "Ready" && c.status == "True")
+          )
+        ).size() < 1
+      }}
+```
+
 ### clusterSemver
 Checks if a label containing a semantic version is less than the most up-to-date value in the cluster.
 Requires the checked node to have the specified label.
@@ -181,6 +222,23 @@ config:
   key: the annotations key, required
   value: the value to set, optional
   remove: boolean value, if true the annotation is removed, if false the annotation is added or changed, optional
+```
+
+### alterDynamicResource
+Fetches an arbitrary Kubernetes object identified by group, version, kind and name, evaluates a [CEL](https://github.com/google/cel-go) expression to produce a merge fragment, and patches the object.
+The `name` and `namespace` fields can be plain strings or CEL expressions referencing the current node.
+CEL expressions must be wrapped in `{{= }}`.
+The CEL environment provides a `node` variable (the current node) and an `object` variable (the fetched resource) as unstructured maps.
+The `modify` expression must return a map that is deep-merged into the existing object.
+Uses optimistic locking via `resourceVersion` to handle concurrent modifications.
+```yaml
+config:
+  group: the API group of the resource (e.g. "apps"), use empty string for core resources, optional
+  version: the API version of the resource (e.g. "v1"), required
+  kind: the kind of the resource (e.g. "ConfigMap"), required
+  namespace: the namespace of the resource, plain string or CEL expression, optional
+  name: the name of the resource, plain string or CEL expression, required
+  modify: a CEL expression that must evaluate to a map representing the fields to merge, required
 ```
 
 ### alterFinalizer
