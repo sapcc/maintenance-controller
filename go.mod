@@ -5,7 +5,7 @@ go 1.27
 require (
 	github.com/PaesslerAG/gval v1.2.4
 	github.com/blang/semver/v4 v4.0.0
-	github.com/cobaltcore-dev/openstack-hypervisor-operator v1.4.2
+	github.com/cobaltcore-dev/openstack-hypervisor-operator v1.5.0
 	github.com/elastic/go-ucfg v0.9.3
 	github.com/go-logr/logr v1.4.4
 	github.com/gophercloud/gophercloud/v2 v2.16.0
@@ -13,7 +13,7 @@ require (
 	github.com/onsi/gomega v1.44.0
 	github.com/prometheus/client_golang v1.25.0
 	github.com/prometheus/common v0.74.0
-	github.com/sapcc/go-bits v0.0.0-20261126170205-c4438fd89447
+	github.com/sapcc/go-bits v0.0.0-20261203170234-1369d8cfc216
 	github.com/sapcc/ucfgwrap v0.0.0-20221123134804-375b5fb88359
 	github.com/slack-go/slack v0.29.0
 	github.com/vmware/govmomi v0.56.0
