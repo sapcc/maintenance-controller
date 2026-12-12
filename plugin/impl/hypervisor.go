@@ -96,22 +96,33 @@ func (i *CheckHypervisor) Check(params plugin.Parameters) (plugin.CheckResult, e
 }
 
 // HypervisorCondition is a check plugin that checks if a hypervisor
-// has a certain status for a defined condition.
+// has a certain status for a defined condition. When GroupBy is set,
+// it checks that at most MaxFailing other hypervisors in the same group
+// fail to match the condition.
 type HypervisorCondition struct {
-	Type   string
-	Status string
+	Type       string
+	Status     string
+	GroupBy    []string
+	MaxFailing int
 }
 
 // New creates a new HypervisorCondition instance with the given config.
 func (c *HypervisorCondition) New(config *ucfgwrap.Config) (plugin.Checker, error) {
 	conf := struct {
-		Type   string `config:"type" validate:"required"`
-		Status string `config:"status" validate:"required"`
+		Type       string   `config:"type" validate:"required"`
+		Status     string   `config:"status" validate:"required"`
+		GroupBy    []string `config:"groupBy"`
+		MaxFailing int      `config:"maxFailing"`
 	}{}
 	if err := config.Unpack(&conf); err != nil {
 		return nil, err
 	}
-	return &HypervisorCondition{Type: conf.Type, Status: conf.Status}, nil
+	return &HypervisorCondition{
+		Type:       conf.Type,
+		Status:     conf.Status,
+		GroupBy:    conf.GroupBy,
+		MaxFailing: conf.MaxFailing,
+	}, nil
 }
 
 func (c *HypervisorCondition) ID() string {
@@ -120,6 +131,10 @@ func (c *HypervisorCondition) ID() string {
 
 // Check asserts that the given status matches the specified condition.
 func (c *HypervisorCondition) Check(params plugin.Parameters) (plugin.CheckResult, error) {
+	if len(c.GroupBy) > 0 {
+		return c.checkGroup(params)
+	}
+
 	var hypervisor v1.Hypervisor
 	if err := params.Client.Get(params.Ctx, types.NamespacedName{Name: params.Node.Name}, &hypervisor); err != nil {
 		return plugin.Failed(nil), err
@@ -132,6 +147,74 @@ func (c *HypervisorCondition) Check(params plugin.Parameters) (plugin.CheckResul
 		}
 	}
 	return plugin.FailedWithReason(fmt.Sprintf("condition %s not present", c.Type)), nil
+}
+
+func (c *HypervisorCondition) checkGroup(params plugin.Parameters) (plugin.CheckResult, error) {
+	matchingLabels := client.MatchingLabels{}
+	consideredLabels := make([]string, 0, len(c.GroupBy))
+	if params.Node != nil {
+		for _, groupLabel := range c.GroupBy {
+			if groupValue, ok := params.Node.Labels[groupLabel]; ok && groupValue != "" {
+				matchingLabels[groupLabel] = groupValue
+				consideredLabels = append(consideredLabels, fmt.Sprintf("%s=%s", groupLabel, groupValue))
+			}
+		}
+	}
+
+	var listOpts []client.ListOption
+	if len(matchingLabels) > 0 {
+		listOpts = append(listOpts, matchingLabels)
+	}
+
+	var hypervisorList v1.HypervisorList
+	if err := params.Client.List(params.Ctx, &hypervisorList, listOpts...); err != nil {
+		return plugin.Failed(nil), err
+	}
+
+	info := map[string]any{
+		"scope":      "all hypervisors in the cluster",
+		"expected":   c.Status,
+		"maxFailing": c.MaxFailing,
+	}
+	if len(consideredLabels) > 0 {
+		info["scope"] = fmt.Sprintf("hypervisors matching the %s label selector", strings.Join(consideredLabels, ","))
+	}
+
+	var currentNodeName string
+	if params.Node != nil {
+		currentNodeName = params.Node.Name
+	}
+
+	failing := 0
+	for i := range hypervisorList.Items {
+		hv := &hypervisorList.Items[i]
+		if hv.Name == currentNodeName {
+			continue
+		}
+		if !c.matches(hv) {
+			failing++
+		}
+	}
+
+	info["failing"] = failing
+	if failing > c.MaxFailing {
+		return plugin.Failed(info), nil
+	}
+	return plugin.Passed(info), nil
+}
+
+func (c *HypervisorCondition) matches(hv *v1.Hypervisor) bool {
+	if c.Type == v1.ConditionTypeReady &&
+		c.Status == string(metav1.ConditionTrue) &&
+		hv.Spec.Maintenance != v1.MaintenanceUnset {
+		return false
+	}
+	for _, condition := range hv.Status.Conditions {
+		if condition.Type == c.Type {
+			return condition.Status == metav1.ConditionStatus(c.Status)
+		}
+	}
+	return false
 }
 
 func (c *HypervisorCondition) OnTransition(params plugin.Parameters) error {
