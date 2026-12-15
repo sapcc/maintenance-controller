@@ -236,6 +236,69 @@ var _ = Describe("The hypervisor plugin", func() {
 			Expect(result.Info["reason"]).To(Equal("condition NonExistingField not present"))
 			Expect(k8sclient.Delete(ctx, hypervisor)).To(Succeed())
 		})
+
+		It("checks peer hypervisors in the same group when groupBy is set", func(ctx SpecContext) {
+			configStr := `type: Ready
+status: "True"
+groupBy:
+  - worker.garden.sapcloud.io/group
+`
+			config, err := ucfgwrap.FromYAML([]byte(configStr))
+			Expect(err).To(Succeed())
+
+			var base HypervisorCondition
+			checker, err := base.New(&config)
+			Expect(err).To(Succeed())
+
+			node1 := &v1.Node{
+				Name:   "node004-bb088",
+				Labels: map[string]string{"worker.garden.sapcloud.io/group": "bb088-dev-ip"},
+			}
+
+			makeHV := func(name, group, maint string, ready metav1.ConditionStatus) *kvmv1.Hypervisor {
+				return &kvmv1.Hypervisor{
+					Name:   name,
+					Labels: map[string]string{"worker.garden.sapcloud.io/group": group},
+					Spec:   kvmv1.HypervisorSpec{Maintenance: maint},
+					Status: kvmv1.HypervisorStatus{
+						Conditions: []metav1.Condition{
+							{Type: kvmv1.ConditionTypeReady, Status: ready},
+						},
+					},
+				}
+			}
+
+			By("passing when self is Ready=False but peer in same group is Ready=True (and another group has an unready host)")
+			hvSelf := makeHV("node004-bb088", "bb088-dev-ip", "", metav1.ConditionFalse)
+			hvPeer := makeHV("node016-bb088", "bb088-dev-ip", "", metav1.ConditionTrue)
+			hvOtherGroup := makeHV("node001-bb087", "bb087-gp", "auto", metav1.ConditionFalse)
+			Expect(k8sclient.Create(ctx, hvSelf)).To(Succeed())
+			Expect(k8sclient.Create(ctx, hvPeer)).To(Succeed())
+			Expect(k8sclient.Create(ctx, hvOtherGroup)).To(Succeed())
+
+			result, err := checker.Check(plugin.Parameters{Client: k8sclient, Ctx: ctx, Node: node1})
+			Expect(err).To(Succeed())
+			Expect(result.Passed).To(BeTrue())
+
+			By("failing when a peer in the same group has spec.maintenance set")
+			hvPeer.Spec.Maintenance = kvmv1.MaintenanceAuto
+			Expect(k8sclient.Update(ctx, hvPeer)).To(Succeed())
+			result, err = checker.Check(plugin.Parameters{Client: k8sclient, Ctx: ctx, Node: node1})
+			Expect(err).To(Succeed())
+			Expect(result.Passed).To(BeFalse())
+
+			By("failing when a peer in the same group is re-onboarding (Ready=False)")
+			hvPeer.Spec.Maintenance = kvmv1.MaintenanceUnset
+			hvPeer.Status.Conditions = []metav1.Condition{{Type: kvmv1.ConditionTypeReady, Status: metav1.ConditionFalse}}
+			Expect(k8sclient.Update(ctx, hvPeer)).To(Succeed())
+			result, err = checker.Check(plugin.Parameters{Client: k8sclient, Ctx: ctx, Node: node1})
+			Expect(err).To(Succeed())
+			Expect(result.Passed).To(BeFalse())
+
+			Expect(k8sclient.Delete(ctx, hvSelf)).To(Succeed())
+			Expect(k8sclient.Delete(ctx, hvPeer)).To(Succeed())
+			Expect(k8sclient.Delete(ctx, hvOtherGroup)).To(Succeed())
+		})
 	})
 
 	Describe("AlterHypervisor", func() {

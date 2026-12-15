@@ -61,10 +61,26 @@ config:
 
 ### hypervisorCondition
 Checks if a hypervisor CRO condition has the defined status.
+When `groupBy` is set, checks that at most `maxFailing` (default `0`) other hypervisors matching the current node's `groupBy` labels fail to match the condition.
 ```yaml
 config:
   type: the hypervisor conditions type, required
   status: the expected condition status (usually one of True, False or Unknown), required
+  groupBy: label keys whose values must match the current reconciled node when checking peer hypervisors, optional
+  maxFailing: maximum number of other hypervisors in the group allowed not to match the condition (defaults to 0), optional
+```
+
+```yaml
+# Example (LLM-generated suggestion): require all other Hypervisors in the same
+# worker group to be Ready=True (and not in maintenance) before starting
+# maintenance on the current node.
+- type: hypervisorCondition
+  name: group_hypervisors_ready
+  config:
+    type: "Ready"
+    status: "True"
+    groupBy:
+      - "worker.garden.sapcloud.io/group"
 ```
 
 ### kubernikusCount
