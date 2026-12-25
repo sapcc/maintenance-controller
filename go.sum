@@ -144,8 +144,8 @@ github.com/prometheus/procfs v0.22.0 h1:6q9+/JL9IKAPbCmBrv9n5O5Ty3NKnciV5X7YGw0o
 github.com/prometheus/procfs v0.22.0/go.mod h1:CvmFr/GVhIjIvWJZW3tgkODBQMRIf0EyWMQLHCHab58=
 github.com/rogpeppe/go-internal v1.14.1 h1:UQB4HGPB6osV0SQTLymcB4TgvyWu6ZyliaW0tI/otEQ=
 github.com/rogpeppe/go-internal v1.14.1/go.mod h1:MaRKkUm5W0goXpeCfT7UZI6fk/L7L7so1lCWt35ZSgc=
-github.com/sapcc/go-bits v0.0.0-20261210170130-49c6c2318063 h1:smFmyaGmqyXc/lNUXWmMjnnkmYhGKc0SlG4v9QYk0Po=
-github.com/sapcc/go-bits v0.0.0-20261210170130-49c6c2318063/go.mod h1:XQe6xOsaN1jj6GXNG2LIMJUXQDBEHlIA+iiSS9HfCic=
+github.com/sapcc/go-bits v0.0.0-20261217094930-27aad442566d h1:r6l3vvcp0q6qYj7ldpqd6kSWfnN9fqWOpZ7o+BirDUk=
+github.com/sapcc/go-bits v0.0.0-20261217094930-27aad442566d/go.mod h1:26OuM9MJHB+JL9YlezOTn6XFDope4RQHv8ZV2Nh+2GM=
 github.com/sapcc/ucfgwrap v0.0.0-20221123134804-375b5fb88359 h1:+WaEmX1MhwTnd4OzXPXPzzbY3HrX4BkpuoXkleKzo6M=
 github.com/sapcc/ucfgwrap v0.0.0-20221123134804-375b5fb88359/go.mod h1:Sffk+MtZYoSaWPfxl9d9ZFUJLxlesm8tfZPb9LkHCd4=
 github.com/shopspring/decimal v1.3.1 h1:2Usl1nmF/WZucqkFZhnfFYxxxu8LG21F6nPQBE5gKV8=
